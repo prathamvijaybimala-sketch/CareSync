@@ -1,104 +1,183 @@
 package com.caresync.app.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.caresync.app.domain.CyclePhase
 
 /**
- * 60/30/10 Warm Wellness Palette
- * - 60%: Neutral warm ivory / deep warm charcoal canvas
- * - 30%: Ink text + crisp cards with opacity hierarchy
- * - 10%: Phase-adaptive accent color + 5-8% tinted highlights
+ * 60 / 30 / 10 Color System
+ * - 60% Neutral warm canvas & elevated cards
+ * - 30% Deep espresso-charcoal ink with opacity hierarchy (100% / 80% / 65%)
+ * - 10% Intentional phase-specific accents
  */
-data class PhasePalette(
-    val accent: Color,
-    val softTint: Color,
-    val ringTrack: Color,
-    val onAccent: Color = Color.White
+object CareColors {
+    val Canvas = Color(0xFFFAF6F2)
+    val Surface = Color(0xFFFFFFFF)
+    val SurfaceMuted = Color(0xFFF3ECE6)
+    val OutlineSoft = Color(0xFFE7DDD6)
+
+    val InkPrimary = Color(0xFF1F1A1C)
+    val InkBody = Color(0xCC1F1A1C)       // 80% opacity
+    val InkSecondary = Color(0xA61F1A1C)  // 65% opacity
+
+    val BrandRose = Color(0xFFD65A62)
+    val BrandRoseSoft = Color(0xFFFCEEEF)
+
+    val FollicularSage = Color(0xFF2F8F6B)
+    val FollicularSageSoft = Color(0xFFE9F6F0)
+
+    val OvulationAmber = Color(0xFFD4882A)
+    val OvulationAmberSoft = Color(0xFFFDF4E7)
+
+    val LutealLavender = Color(0xFF7A5CC7)
+    val LutealLavenderSoft = Color(0xFFF2EEFA)
+
+    val WarningCoral = Color(0xFFC84B4B)
+    val SuccessGreen = Color(0xFF2E855A)
+    val SuccessGreenSoft = Color(0xFFE8F6EE)
+}
+
+/**
+ * Strict 8-point grid spacing tokens (4dp micro-step allowed by rule)
+ */
+object CareSpacing {
+    val dp4 = 4.dp
+    val dp8 = 8.dp
+    val dp12 = 12.dp
+    val dp16 = 16.dp
+    val dp24 = 24.dp
+    val dp32 = 32.dp
+}
+
+fun CyclePhase.accentColor(): Color = when (this) {
+    CyclePhase.MENSTRUAL -> CareColors.BrandRose
+    CyclePhase.FOLLICULAR -> CareColors.FollicularSage
+    CyclePhase.OVULATION -> CareColors.OvulationAmber
+    CyclePhase.LUTEAL -> CareColors.LutealLavender
+}
+
+fun CyclePhase.softTintColor(): Color = when (this) {
+    CyclePhase.MENSTRUAL -> CareColors.BrandRoseSoft
+    CyclePhase.FOLLICULAR -> CareColors.FollicularSageSoft
+    CyclePhase.OVULATION -> CareColors.OvulationAmberSoft
+    CyclePhase.LUTEAL -> CareColors.LutealLavenderSoft
+}
+
+private val CareLightColorScheme = lightColorScheme(
+    primary = CareColors.BrandRose,
+    onPrimary = Color.White,
+    primaryContainer = CareColors.BrandRoseSoft,
+    onPrimaryContainer = CareColors.InkPrimary,
+    secondary = CareColors.LutealLavender,
+    onSecondary = Color.White,
+    secondaryContainer = CareColors.LutealLavenderSoft,
+    onSecondaryContainer = CareColors.InkPrimary,
+    tertiary = CareColors.FollicularSage,
+    onTertiary = Color.White,
+    background = CareColors.Canvas,
+    onBackground = CareColors.InkPrimary,
+    surface = CareColors.Surface,
+    onSurface = CareColors.InkPrimary,
+    surfaceVariant = CareColors.SurfaceMuted,
+    onSurfaceVariant = CareColors.InkSecondary,
+    outline = CareColors.OutlineSoft,
+    error = CareColors.WarningCoral,
+    onError = Color.White
 )
 
-object CareSyncColors {
-    val LightCanvas = Color(0xFFFAF7F2)
-    val LightSurface = Color(0xFFFFFFFF)
-    val LightSurfaceSubtle = Color(0xFFF3EEE7)
-    val LightInk = Color(0xFF1F1A24)
+/**
+ * Disciplined typography scale:
+ * - Single sans-serif family (+ monospace for large numeric metrics)
+ * - Strictly 4 sizes (28sp, 20sp, 15sp, 12sp) and 2 weights (SemiBold, Normal)
+ */
+val CareTypography = Typography(
+    headlineLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        color = CareColors.InkPrimary
+    ),
+    titleLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        color = CareColors.InkPrimary
+    ),
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+        color = CareColors.InkPrimary
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+        color = CareColors.InkBody
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+        color = CareColors.InkSecondary
+    ),
+    labelLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        lineHeight = 20.sp
+    ),
+    labelMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        color = CareColors.InkSecondary
+    )
+)
 
-    val DarkCanvas = Color(0xFF141217)
-    val DarkSurface = Color(0xFF1F1C24)
-    val DarkSurfaceSubtle = Color(0xFF2A2631)
-    val DarkInk = Color(0xFFF6F2EC)
+val MetricNumberStyle = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 28.sp,
+    lineHeight = 32.sp,
+    color = CareColors.InkPrimary
+)
 
-    val MenstrualAccent = Color(0xFFD45B63)
-    val FollicularAccent = Color(0xFF2D9B73)
-    val OvulationAccent = Color(0xFFD9822B)
-    val LutealAccent = Color(0xFF7D5EC0)
-
-    fun paletteFor(phase: CyclePhase, darkTheme: Boolean): PhasePalette {
-        val accent = when (phase) {
-            CyclePhase.MENSTRUAL -> MenstrualAccent
-            CyclePhase.FOLLICULAR -> FollicularAccent
-            CyclePhase.OVULATION -> OvulationAccent
-            CyclePhase.LUTEAL -> LutealAccent
-        }
-        return PhasePalette(
-            accent = accent,
-            softTint = accent.copy(alpha = if (darkTheme) 0.16f else 0.08f),
-            ringTrack = if (darkTheme) Color(0xFF312C38) else Color(0xFFEBE4DC)
-        )
-    }
-}
-
-val LocalPhasePalette = staticCompositionLocalOf {
-    CareSyncColors.paletteFor(CyclePhase.FOLLICULAR, darkTheme = false)
-}
+val MetricCompactStyle = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 20.sp,
+    lineHeight = 24.sp,
+    color = CareColors.InkPrimary
+)
 
 @Composable
 fun CareSyncTheme(
-    activePhase: CyclePhase = CyclePhase.FOLLICULAR,
-    darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val phasePalette = CareSyncColors.paletteFor(activePhase, darkTheme)
-
-    val colorScheme = if (darkTheme) {
-        darkColorScheme(
-            primary = phasePalette.accent,
-            onPrimary = Color.White,
-            secondary = phasePalette.accent.copy(alpha = 0.85f),
-            background = CareSyncColors.DarkCanvas,
-            onBackground = CareSyncColors.DarkInk,
-            surface = CareSyncColors.DarkSurface,
-            onSurface = CareSyncColors.DarkInk,
-            surfaceVariant = CareSyncColors.DarkSurfaceSubtle,
-            onSurfaceVariant = CareSyncColors.DarkInk.copy(alpha = 0.72f),
-            outline = CareSyncColors.DarkInk.copy(alpha = 0.14f)
-        )
-    } else {
-        lightColorScheme(
-            primary = phasePalette.accent,
-            onPrimary = Color.White,
-            secondary = phasePalette.accent.copy(alpha = 0.85f),
-            background = CareSyncColors.LightCanvas,
-            onBackground = CareSyncColors.LightInk,
-            surface = CareSyncColors.LightSurface,
-            onSurface = CareSyncColors.LightInk,
-            surfaceVariant = CareSyncColors.LightSurfaceSubtle,
-            onSurfaceVariant = CareSyncColors.LightInk.copy(alpha = 0.70f),
-            outline = CareSyncColors.LightInk.copy(alpha = 0.10f)
-        )
-    }
-
-    CompositionLocalProvider(LocalPhasePalette provides phasePalette) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = AppTypography,
-            content = content
-        )
-    }
+    MaterialTheme(
+        colorScheme = CareLightColorScheme,
+        typography = CareTypography,
+        content = content
+    )
 }

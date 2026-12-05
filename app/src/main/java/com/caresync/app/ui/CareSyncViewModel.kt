@@ -2,94 +2,113 @@ package com.caresync.app.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.caresync.app.data.CareSyncRepository
 import com.caresync.app.domain.ComfortItem
 import com.caresync.app.domain.CycleCalculator
 import com.caresync.app.domain.CycleCheckIn
+import com.caresync.app.domain.CyclePhase
 import com.caresync.app.domain.CycleSnapshot
-import com.caresync.app.domain.DailyPlay
 import com.caresync.app.domain.ImportantDate
 import com.caresync.app.domain.PartnerContentLibrary
 import com.caresync.app.domain.PartnerProfile
 import com.caresync.app.domain.PlayRating
 import com.caresync.app.notifications.ReminderWorker
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.viewModelScope
+import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.UUID
 
-data class CelebrationState(
+enum class AppTab(val label: String) {
+    TODAY("Today"),
+    CALENDAR("Calendar"),
+    PLAYBOOK("Playbook"),
+    VAULT("Care Kit")
+}
+
+data class CelebrationMessage(
     val title: String,
     val subtitle: String
-)
-
-data class CareSyncUiState(
-    val profile: PartnerProfile,
-    val today: LocalDate,
-    val todaySnapshot: CycleSnapshot,
-    val featuredPlay: DailyPlay,
-    val phasePlays: List<DailyPlay>,
-    val supportStreak: Int,
-    val celebration: CelebrationState?
 )
 
 class CareSyncViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = CareSyncRepository(application)
-    private val _celebration = MutableStateFlow<CelebrationState?>(null)
-    val celebration: StateFlow<CelebrationState?> = _celebration.asStateFlow()
 
-    val uiState: StateFlow<CareSyncUiState> = combine(
-        repository.profile,
-        _celebration
-    ) { profile, celebrationState ->
-        val today = LocalDate.now()
-        val syncedProfile = if (profile.lastActiveDateIso != today.toString()) {
-            profile.copy(completedPlayIdsToday = emptyList(), lastActiveDateIso = today.toString())
-        } else {
-            profile
+    val profile: StateFlow<PartnerProfile> = repository.profile
+
+    val todaySnapshot: StateFlow<CycleSnapshot> = profile
+        .map { CycleCalculator.snapshotForDate(it, LocalDate.now()) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = CycleCalculator.snapshotForDate(profile.value, LocalDate.now())
+        )
+
+    private val _selectedTab = MutableStateFlow(AppTab.TODAY)
+    val selectedTab: StateFlow<AppTab> = _selectedTab.asStateFlow()
+
+    private val _displayedMonth = MutableStateFlow(YearMonth.now())
+    val displayedMonth: StateFlow<YearMonth> = _displayedMonth.asStateFlow()
+
+    private val _selectedCalendarDate = MutableStateFlow(LocalDate.now())
+    val selectedCalendarDate: StateFlow<LocalDate> = _selectedCalendarDate.asStateFlow()
+
+    private val _selectedPlaybookPhase = MutableStateFlow(todaySnapshot.value.phase)
+    val selectedPlaybookPhase: StateFlow<CyclePhase> = _selectedPlaybookPhase.asStateFlow()
+
+    private val _celebration = MutableStateFlow<CelebrationMessage?>(null)
+    val celebration: StateFlow<CelebrationMessage?> = _celebration.asStateFlow()
+
+    init {
+        resetDailyCompletionsIfNewDay()
+        ReminderWorker.scheduleDaily(application, profile.value.remindersEnabled)
+    }
+
+    private fun resetDailyCompletionsIfNewDay() {
+        val todayIso = LocalDate.now().toString()
+        val current = profile.value
+        if (current.lastActiveDateIso != todayIso) {
+            repository.updateProfile {
+                it.copy(
+                    lastActiveDateIso = todayIso,
+                    completedPlayIdsToday = emptyList()
+                )
+            }
         }
-        val snapshot = CycleCalculator.snapshotForDate(syncedProfile, today)
-        val featured = PartnerContentLibrary.featuredPlayForDate(
-            phase = snapshot.phase,
-            date = today,
-            ratings = syncedProfile.playRatings
-        )
-        val phasePlays = PartnerContentLibrary.playsForPhase(snapshot.phase, syncedProfile.playRatings)
-        val streak = CycleCalculator.computeSupportStreak(syncedProfile.completedPlayDates, today)
+    }
 
-        CareSyncUiState(
-            profile = syncedProfile,
-            today = today,
-            todaySnapshot = snapshot,
-            featuredPlay = featured,
-            phasePlays = phasePlays,
-            supportStreak = streak,
-            celebration = celebrationState
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = buildInitialState(repository.profile.value)
-    )
+    fun selectTab(tab: AppTab) {
+        _selectedTab.value = tab
+        if (tab == AppTab.PLAYBOOK) {
+            _selectedPlaybookPhase.value = todaySnapshot.value.phase
+        }
+    }
 
-    private fun buildInitialState(profile: PartnerProfile): CareSyncUiState {
+    fun selectCalendarDate(date: LocalDate) {
+        _selectedCalendarDate.value = date
+        _displayedMonth.value = YearMonth.from(date)
+    }
+
+    fun changeMonth(delta: Long) {
+        _displayedMonth.value = _displayedMonth.value.plusMonths(delta)
+    }
+
+    fun jumpToTodayOnCalendar() {
         val today = LocalDate.now()
-        val snapshot = CycleCalculator.snapshotForDate(profile, today)
-        return CareSyncUiState(
-            profile = profile,
-            today = today,
-            todaySnapshot = snapshot,
-            featuredPlay = PartnerContentLibrary.featuredPlayForDate(snapshot.phase, today, profile.playRatings),
-            phasePlays = PartnerContentLibrary.playsForPhase(snapshot.phase, profile.playRatings),
-            supportStreak = CycleCalculator.computeSupportStreak(profile.completedPlayDates, today),
-            celebration = null
-        )
+        _displayedMonth.value = YearMonth.from(today)
+        _selectedCalendarDate.value = today
+    }
+
+    fun selectPlaybookPhase(phase: CyclePhase) {
+        _selectedPlaybookPhase.value = phase
     }
 
     fun completeOnboarding(
@@ -100,118 +119,139 @@ class CareSyncViewModel(application: Application) : AndroidViewModel(application
         selectedComfortItems: List<ComfortItem>
     ) {
         val cleanName = partnerName.trim().ifBlank { "Her" }
-        val iso = lastPeriodStart.toString()
+        val startIso = lastPeriodStart.toString()
+        val defaultDates = listOf(
+            ImportantDate(
+                id = "date_anniv_sample",
+                title = "Next Special Date",
+                month = LocalDate.now().plusMonths(1).monthValue,
+                day = LocalDate.now().dayOfMonth.coerceAtMost(28),
+                category = "Milestone",
+                notes = "Tap to customize or add your anniversary & birthday"
+            )
+        )
         repository.updateProfile { current ->
             current.copy(
                 partnerName = cleanName,
-                lastPeriodStartIso = iso,
+                lastPeriodStartIso = startIso,
                 configuredCycleLength = cycleLength.coerceIn(21, 45),
                 periodDurationDays = periodDuration.coerceIn(2, 10),
-                periodStartHistory = (current.periodStartHistory + iso).distinct().sorted(),
-                comfortKit = selectedComfortItems.ifEmpty { PartnerContentLibrary.comfortPresets.take(3) },
+                periodStartHistory = listOf(startIso),
+                comfortKit = selectedComfortItems.ifEmpty {
+                    PartnerContentLibrary.comfortPresets.take(3)
+                },
+                importantDates = current.importantDates.ifEmpty { defaultDates },
                 onboardingCompleted = true,
                 lastActiveDateIso = LocalDate.now().toString()
             )
         }
-        ReminderWorker.scheduleDaily(getApplication(), enabled = true)
-        _celebration.value = CelebrationState(
-            title = "You're already showing up for $cleanName",
-            subtitle = "Everything stays 100% private on your phone. We'll keep the timing effortless."
+        ReminderWorker.scheduleDaily(getApplication(), true)
+        triggerCelebration(
+            title = "You're all set for $cleanName",
+            subtitle = "Everything stays 100% private on your phone."
         )
     }
 
-    fun logPeriodStart(date: LocalDate = LocalDate.now()) {
+    fun logPeriodStartedOn(date: LocalDate) {
         val iso = date.toString()
         repository.updateProfile { current ->
-            val updatedHistory = (current.periodStartHistory + iso).distinct().sorted()
-            val newest = updatedHistory.maxOrNull() ?: iso
+            val updatedHistory = (current.periodStartHistory + iso)
+                .distinct()
+                .sorted()
+                .takeLast(12)
+            val latestStart = updatedHistory.lastOrNull() ?: iso
             current.copy(
-                lastPeriodStartIso = newest,
+                lastPeriodStartIso = latestStart,
                 periodStartHistory = updatedHistory
             )
         }
-        _celebration.value = CelebrationState(
-            title = "Cycle realigned cleanly",
-            subtitle = "Predictions and upcoming support plays are refreshed around $iso."
+        triggerCelebration(
+            title = "Cycle synced to $iso",
+            subtitle = "Predictions and daily plays updated automatically."
         )
     }
 
-    fun togglePlayCompleted(play: DailyPlay) {
+    fun togglePlayCompleted(playId: String) {
         val todayIso = LocalDate.now().toString()
-        var markedDone = false
+        var newlyCompleted = false
         repository.updateProfile { current ->
-            val todayDone = if (current.lastActiveDateIso == todayIso) {
-                current.completedPlayIdsToday.toMutableList()
+            val baseToday = if (current.lastActiveDateIso == todayIso) {
+                current.completedPlayIdsToday
             } else {
-                mutableListOf()
+                emptyList()
             }
-
-            if (todayDone.contains(play.id)) {
-                todayDone.remove(play.id)
+            val updatedToday = if (playId in baseToday) {
+                baseToday - playId
             } else {
-                todayDone.add(play.id)
-                markedDone = true
+                newlyCompleted = true
+                baseToday + playId
             }
-
-            val updatedDates = if (todayDone.isNotEmpty()) {
-                (current.completedPlayDates + todayIso).distinct().sorted()
+            val updatedDates = if (updatedToday.isNotEmpty()) {
+                (current.completedPlayDates + todayIso).distinct().sorted().takeLast(120)
             } else {
-                current.completedPlayDates.filterNot { it == todayIso }
+                current.completedPlayDates - todayIso
             }
-
             current.copy(
-                completedPlayIdsToday = todayDone,
-                completedPlayDates = updatedDates,
-                lastActiveDateIso = todayIso
+                lastActiveDateIso = todayIso,
+                completedPlayIdsToday = updatedToday,
+                completedPlayDates = updatedDates
             )
         }
-
-        if (markedDone) {
-            _celebration.value = CelebrationState(
-                title = "Small moves build huge trust",
-                subtitle = "Completed \"${play.title}\". You're the partner who notices before being asked."
+        if (newlyCompleted) {
+            val streak = CycleCalculator.computeSupportStreak(
+                profile.value.completedPlayDates,
+                LocalDate.now()
+            )
+            triggerCelebration(
+                title = "Small move, big difference",
+                subtitle = if (streak > 1) {
+                    "You showed up $streak days in a row. She feels that."
+                } else {
+                    "You showed up thoughtfully today. That counts."
+                }
             )
         }
     }
 
     fun ratePlay(playId: String, rating: PlayRating) {
         repository.updateProfile { current ->
-            val next = current.playRatings.toMutableMap()
-            next[playId] = if (next[playId] == rating) PlayRating.NONE else rating
-            current.copy(playRatings = next)
+            val existing = current.playRatings[playId] ?: PlayRating.NONE
+            val next = if (existing == rating) PlayRating.NONE else rating
+            current.copy(playRatings = current.playRatings + (playId to next))
+        }
+        if (rating == PlayRating.LOVED) {
+            triggerCelebration(
+                title = "Saved to what works for ${profile.value.partnerName}",
+                subtitle = "We'll prioritize plays like this next cycle."
+            )
         }
     }
 
-    fun addCheckIn(moodTag: String, note: String) {
-        val cleanNote = note.trim()
-        val entry = CycleCheckIn(
-            dateIso = LocalDate.now().toString(),
-            moodTag = moodTag,
-            note = cleanNote
-        )
-        repository.updateProfile { current ->
-            current.copy(checkIns = (listOf(entry) + current.checkIns).take(60))
-        }
-        _celebration.value = CelebrationState(
-            title = "Check-in saved",
-            subtitle = "Noting what works for ${repository.profile.value.partnerName} makes every cycle smoother."
+    fun toggleDiscreetMode() {
+        val next = !profile.value.discreetMode
+        repository.updateProfile { it.copy(discreetMode = next) }
+        triggerCelebration(
+            title = if (next) "Discreet mode on" else "Standard labels restored",
+            subtitle = if (next) "Phase titles & alerts now use neutral wording." else "Full cycle phase labels are visible again."
         )
     }
 
     fun addComfortItem(category: String, label: String, note: String) {
-        val cleanLabel = label.trim()
-        if (cleanLabel.isBlank()) return
+        val trimmed = label.trim()
+        if (trimmed.isEmpty()) return
+        val newItem = ComfortItem(
+            id = "comfort_${UUID.randomUUID().toString().take(8)}",
+            category = category.trim().ifBlank { "Care" },
+            label = trimmed,
+            note = note.trim()
+        )
         repository.updateProfile { current ->
-            val exists = current.comfortKit.any { it.label.equals(cleanLabel, ignoreCase = true) }
-            if (exists) return@updateProfile current
-            val newItem = ComfortItem(
-                id = UUID.randomUUID().toString(),
-                category = category.trim().ifBlank { "Care" },
-                label = cleanLabel,
-                note = note.trim()
-            )
-            current.copy(comfortKit = current.comfortKit + newItem)
+            current.copy(comfortKit = listOf(newItem) + current.comfortKit)
         }
+        triggerCelebration(
+            title = "Added to ${profile.value.partnerName}'s Comfort Kit",
+            subtitle = "$trimmed is saved for quick access."
+        )
     }
 
     fun removeComfortItem(id: String) {
@@ -220,20 +260,30 @@ class CareSyncViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun addImportantDate(title: String, month: Int, day: Int, category: String, notes: String) {
+    fun addImportantDate(
+        title: String,
+        month: Int,
+        day: Int,
+        category: String,
+        notes: String
+    ) {
         val cleanTitle = title.trim()
-        if (cleanTitle.isBlank()) return
+        if (cleanTitle.isEmpty()) return
+        val newDate = ImportantDate(
+            id = "date_${UUID.randomUUID().toString().take(8)}",
+            title = cleanTitle,
+            month = month.coerceIn(1, 12),
+            day = day.coerceIn(1, 31),
+            category = category.trim().ifBlank { "Milestone" },
+            notes = notes.trim()
+        )
         repository.updateProfile { current ->
-            val item = ImportantDate(
-                id = UUID.randomUUID().toString(),
-                title = cleanTitle,
-                month = month.coerceIn(1, 12),
-                day = day.coerceIn(1, 31),
-                category = category.ifBlank { "Milestone" },
-                notes = notes.trim()
-            )
-            current.copy(importantDates = current.importantDates + item)
+            current.copy(importantDates = current.importantDates + newDate)
         }
+        triggerCelebration(
+            title = "Saved $cleanTitle",
+            subtitle = "You'll get a heads-up before the day arrives."
+        )
     }
 
     fun removeImportantDate(id: String) {
@@ -242,47 +292,79 @@ class CareSyncViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun updatePartnerName(name: String) {
-        val clean = name.trim().ifBlank { "Her" }
-        repository.updateProfile { it.copy(partnerName = clean) }
-    }
-
-    fun updateCycleSettings(cycleLength: Int, periodDuration: Int) {
-        repository.updateProfile {
-            it.copy(
-                configuredCycleLength = cycleLength.coerceIn(21, 45),
-                periodDurationDays = periodDuration.coerceIn(2, 10)
+    fun addCheckIn(moodTag: String, note: String) {
+        val entry = CycleCheckIn(
+            dateIso = LocalDate.now().toString(),
+            moodTag = moodTag,
+            note = note.trim()
+        )
+        repository.updateProfile { current ->
+            current.copy(
+                checkIns = (listOf(entry) + current.checkIns).take(60)
             )
         }
+        triggerCelebration(
+            title = "Check-in saved",
+            subtitle = "Noting patterns helps you anticipate what she loves."
+        )
     }
 
-    fun setDiscreetMode(enabled: Boolean) {
-        repository.updateProfile { it.copy(discreetMode = enabled) }
-    }
-
-    fun setShowFertileWindow(enabled: Boolean) {
-        repository.updateProfile { it.copy(showFertileWindow = enabled) }
-    }
-
-    fun setRemindersEnabled(enabled: Boolean) {
-        repository.updateProfile { it.copy(remindersEnabled = enabled) }
-        ReminderWorker.scheduleDaily(getApplication(), enabled)
+    fun updateSettings(
+        partnerName: String,
+        cycleLength: Int,
+        periodDuration: Int,
+        showFertileWindow: Boolean,
+        discreetMode: Boolean,
+        remindersEnabled: Boolean
+    ) {
+        repository.updateProfile { current ->
+            current.copy(
+                partnerName = partnerName.trim().ifBlank { current.partnerName },
+                configuredCycleLength = cycleLength.coerceIn(21, 45),
+                periodDurationDays = periodDuration.coerceIn(2, 10),
+                showFertileWindow = showFertileWindow,
+                discreetMode = discreetMode,
+                remindersEnabled = remindersEnabled
+            )
+        }
+        ReminderWorker.scheduleDaily(getApplication(), remindersEnabled)
+        triggerCelebration(
+            title = "Preferences saved",
+            subtitle = "Your local profile is up to date."
+        )
     }
 
     fun exportBackupJson(): String = repository.exportJson()
 
-    fun importBackupJson(rawJson: String): Result<PartnerProfile> {
+    fun importBackupJson(rawJson: String): Boolean {
         val result = repository.importJson(rawJson)
         if (result.isSuccess) {
-            _celebration.value = CelebrationState(
+            triggerCelebration(
                 title = "Backup restored",
-                subtitle = "All cycle logs, Comfort Kit favorites, and important dates are back."
+                subtitle = "Your cycle history and Comfort Kit are loaded."
             )
         }
-        return result
+        return result.isSuccess
+    }
+
+    fun notifyCopied(label: String) {
+        triggerCelebration(
+            title = "Copied to clipboard",
+            subtitle = label
+        )
     }
 
     fun dismissCelebration() {
         _celebration.value = null
+    }
+
+    private fun triggerCelebration(title: String, subtitle: String) {
+        _celebration.value = CelebrationMessage(title, subtitle)
+        viewModelScope.launch {
+            delay(3400)
+            if (_celebration.value?.title == title) {
+                _celebration.value = null
+            }
+        }
     }
 }
