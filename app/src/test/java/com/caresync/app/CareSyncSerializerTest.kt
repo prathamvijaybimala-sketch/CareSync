@@ -6,8 +6,8 @@ import com.caresync.app.domain.CycleCheckIn
 import com.caresync.app.domain.ImportantDate
 import com.caresync.app.domain.PartnerProfile
 import com.caresync.app.domain.PlayRating
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CareSyncSerializerTest {
@@ -54,6 +54,6 @@ class CareSyncSerializerTest {
         assertEquals(original.comfortKit, restored.comfortKit)
         assertEquals(original.importantDates, restored.importantDates)
         assertEquals(original.checkIns, restored.checkIns)
-        assertTrue(json.contains("\"schemaVersion\": 1"))
+        assertEquals(1, JSONObject(json).getInt("schemaVersion"))
     }
 }
