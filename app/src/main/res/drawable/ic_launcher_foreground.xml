@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer cycle ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,28 A26,26 0 1,1 53.99,28 Z"
+        android:strokeWidth="6"
+        android:strokeColor="#E8DED7" />
+    <!-- Active warm rose arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,28 A26,26 0 0,1 78.7,62"
+        android:strokeWidth="6"
+        android:strokeColor="#D65A62"
+        android:strokeLineCap="round" />
+    <!-- Center heart -->
+    <path
+        android:fillColor="#D65A62"
+        android:pathData="M54,66.5 L44.4,57.8 C40.6,54.3 40.6,48.6 44.2,45.2 C47.3,42.3 52.1,42.7 54,46.1 C55.9,42.7 60.7,42.3 63.8,45.2 C67.4,48.6 67.4,54.3 63.6,57.8 L54,66.5 Z" />
+</vector>
